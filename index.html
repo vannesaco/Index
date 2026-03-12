@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>PeatonTrack AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@400;600;700;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #080a0d;
+  --panel: #0f1318;
+  --border: #1a2230;
+  --accent: #00e5ff;
+  --accent2: #ff6b35;
+  --green: #39ff14;
+  --red: #ff2d55;
+  --female: #ff6ec7;
+  --male: #4fc3f7;
+  --warn: #ffd600;
+  --text: #c8d6e0;
+  --muted: #3a4a5a;
+  --mono: 'Share Tech Mono', monospace;
+  --sans: 'Barlow Condensed', sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: 100dvh;
+}
+
+/* Scanlines */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,229,255,0.012) 3px, rgba(0,229,255,0.012) 4px);
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* ── HEADER ── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  flex-shrink: 0;
+  z-index: 10;
+}
+
+.logo {
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  color: var(--accent);
+  letter-spacing: 3px;
+}
+.logo em { color: var(--accent2); font-style: normal; }
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.live-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  letter-spacing: 2px;
+  color: var(--muted);
+}
+
+.dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+.dot.green { background: var(--green); box-shadow: 0 0 6px var(--green); animation: blink 1.6s ease-in-out infinite; }
+.dot.red { background: var(--red); box-shadow: 0 0 6px var(--red); }
+.dot.yellow { background: var(--warn); box-shadow: 0 0 6px var(--warn); animation: blink 0.8s ease-in-out infinite; }
+
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.25} }
+
+.clock {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--accent);
+  letter-spacing: 2px;
+}
+
+/* ── MAIN LAYOUT ── */
+.app-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  gap: 0;
+}
+
+/* ── CAMERA SECTION ── */
+.camera-section {
+  flex: 1;
+  position: relative;
+  background: #000;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#videoEl {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+#canvasOverlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Corner brackets */
+.cam-corners {
+  position: absolute;
+  inset: 12px;
+  pointer-events: none;
+}
+.cam-corners::before, .cam-corners::after,
+.cam-corners span::before, .cam-corners span::after {
+  content: '';
+  position: absolute;
+  width: 20px; height: 20px;
+  border-color: var(--accent);
+  border-style: solid;
+  opacity: 0.7;
+}
+.cam-corners::before { top:0; left:0; border-width: 2px 0 0 2px; }
+.cam-corners::after  { top:0; right:0; border-width: 2px 2px 0 0; }
+.cam-corners span::before { bottom:0; left:0; border-width: 0 0 2px 2px; }
+.cam-corners span::after  { bottom:0; right:0; border-width: 0 2px 2px 0; }
+
+/* Scan line animation */
+.scan-line {
+  position: absolute;
+  left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0;
+  pointer-events: none;
+  animation: scanMove 3s linear infinite;
+}
+@keyframes scanMove {
+  0%   { top: 0%; opacity: 0; }
+  5%   { opacity: 0.6; }
+  95%  { opacity: 0.6; }
+  100% { top: 100%; opacity: 0; }
+}
+
+/* No camera placeholder */
+.no-cam {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: #000;
+}
+.no-cam-icon { font-size: 3rem; opacity: 0.3; }
+.no-cam-text {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+  letter-spacing: 3px;
+  text-align: center;
+  padding: 0 20px;
+}
+
+/* Analysis overlay */
+.analyzing-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,229,255,0.04);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.analyzing-overlay.active { opacity: 1; }
+.analyzing-text {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--accent);
+  letter-spacing: 4px;
+  animation: blink 0.5s ease-in-out infinite;
+  text-transform: uppercase;
+  background: rgba(0,0,0,0.7);
+  padding: 8px 16px;
+  border: 1px solid var(--accent);
+}
+
+/* Detection boxes */
+.detection-box {
+  position: absolute;
+  border: 1.5px solid;
+  pointer-events: none;
+  animation: fadeBox 4s forwards;
+}
+@keyframes fadeBox { 0%{opacity:1} 70%{opacity:1} 100%{opacity:0} }
+
+/* ── CAMERA CONTROLS ── */
+.cam-controls {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  padding: 12px 16px;
+  background: linear-gradient(transparent, rgba(0,0,0,0.85));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ctrl-btn {
+  flex: 1;
+  padding: 10px 8px;
+  background: rgba(15,19,24,0.9);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.ctrl-btn.start {
+  border-color: var(--green);
+  color: var(--green);
+  flex: 2;
+}
+.ctrl-btn.start:hover, .ctrl-btn.start.active {
+  background: rgba(57,255,20,0.12);
+}
+.ctrl-btn.stop {
+  border-color: var(--red);
+  color: var(--red);
+}
+.ctrl-btn.stop:hover { background: rgba(255,45,85,0.12); }
+.ctrl-btn.flip {
+  border-color: var(--muted);
+  color: var(--muted);
+  max-width: 48px;
+  font-size: 1.1rem;
+}
+
+.interval-sel {
+  background: rgba(15,19,24,0.9);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  padding: 8px 6px;
+  outline: none;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* ── RIGHT PANEL ── */
+.right-panel {
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+/* Stats */
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: var(--border);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.stat-box {
+  background: var(--panel);
+  padding: 10px 12px;
+  position: relative;
+}
+
+.stat-box::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 12px; right: 12px;
+  height: 1px;
+}
+
+.s-label {
+  font-family: var(--mono);
+  font-size: 0.52rem;
+  color: var(--muted);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+
+.s-val {
+  font-family: var(--mono);
+  font-size: 1.9rem;
+  line-height: 1;
+}
+
+.s-sub {
+  font-family: var(--mono);
+  font-size: 0.55rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.s-total .s-val { color: var(--accent); }
+.s-male .s-val  { color: var(--male); }
+.s-female .s-val { color: var(--female); }
+.s-bag .s-val   { color: var(--accent2); }
+
+/* Log */
+.log-head {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.log-title {
+  font-family: var(--mono);
+  font-size: 0.55rem;
+  color: var(--muted);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+.mini-btn {
+  font-family: var(--mono);
+  font-size: 0.55rem;
+  letter-spacing: 2px;
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  padding: 3px 7px;
+  cursor: pointer;
+  text-transform: uppercase;
+  transition: all 0.15s;
+}
+.mini-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+.log-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.log-scroll::-webkit-scrollbar { width: 3px; }
+.log-scroll::-webkit-scrollbar-thumb { background: var(--border); }
+
+.log-entry {
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(26,34,48,0.6);
+  animation: slideIn 0.25s ease;
+  position: relative;
+  padding-left: 16px;
+}
+@keyframes slideIn { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:none} }
+
+.log-entry::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 2px;
+}
+.log-entry.male::before   { background: var(--male); }
+.log-entry.female::before { background: var(--female); }
+
+.log-time {
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+
+.log-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tag {
+  font-family: var(--sans);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border: 1px solid;
+}
+.tag.male   { color: var(--male);   border-color: rgba(79,195,247,0.3); background: rgba(79,195,247,0.08); }
+.tag.female { color: var(--female); border-color: rgba(255,110,199,0.3); background: rgba(255,110,199,0.08); }
+.tag.bag    { color: var(--accent2); border-color: rgba(255,107,53,0.3); background: rgba(255,107,53,0.08); }
+.tag.count  { color: var(--accent); border-color: rgba(0,229,255,0.3); background: rgba(0,229,255,0.08); }
+
+.log-note {
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  color: var(--muted);
+  margin-top: 3px;
+  line-height: 1.3;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  gap: 10px;
+  color: var(--muted);
+}
+.empty-icon { font-size: 2rem; opacity: 0.25; }
+.empty-txt  { font-family: var(--mono); font-size: 0.6rem; letter-spacing: 2px; text-align: center; }
+
+/* API key screen */
+.api-screen {
+  position: fixed; inset: 0;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 24px;
+  gap: 16px;
+}
+
+.api-logo {
+  font-family: var(--mono);
+  font-size: 1.2rem;
+  color: var(--accent);
+  letter-spacing: 4px;
+  margin-bottom: 8px;
+}
+
+.api-desc {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  color: var(--muted);
+  letter-spacing: 2px;
+  text-align: center;
+  line-height: 1.8;
+  max-width: 340px;
+}
+
+.api-input-wrap {
+  width: 100%;
+  max-width: 360px;
+  position: relative;
+}
+
+.api-input {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  padding: 12px 16px;
+  outline: none;
+  letter-spacing: 1px;
+  transition: border-color 0.15s;
+}
+.api-input:focus { border-color: var(--accent); }
+.api-input::placeholder { color: var(--muted); }
+
+.api-btn {
+  width: 100%;
+  max-width: 360px;
+  padding: 13px;
+  background: transparent;
+  border: 2px solid var(--accent);
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+  overflow: hidden;
+}
+.api-btn::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: var(--accent);
+  transform: translateX(-101%);
+  transition: transform 0.2s;
+}
+.api-btn:hover::before { transform: translateX(0); }
+.api-btn:hover { color: var(--bg); }
+.api-btn span { position: relative; }
+
+.api-note {
+  font-family: var(--mono);
+  font-size: 0.55rem;
+  color: var(--muted);
+  text-align: center;
+  letter-spacing: 1px;
+  line-height: 1.7;
+  max-width: 340px;
+}
+
+.api-note a { color: var(--accent); text-decoration: none; }
+
+/* Error toast */
+.toast {
+  position: fixed;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255,45,85,0.15);
+  border: 1px solid var(--red);
+  color: var(--red);
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 2px;
+  padding: 8px 16px;
+  z-index: 200;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+  text-align: center;
+  max-width: 90vw;
+}
+.toast.show { opacity: 1; }
+
+/* Mobile adjustments */
+@media (max-width: 600px) {
+  .right-panel { width: 140px; }
+  .s-val { font-size: 1.4rem; }
+  .log-entry { padding: 6px 8px 6px 12px; }
+}
+</style>
+</head>
+<body>
+
+<!-- API KEY SCREEN -->
+<div class="api-screen" id="apiScreen">
+  <div class="api-logo">PEATON<em>TRACK</em> <span style="color:var(--muted);font-size:0.7rem">AI</span></div>
+  <div class="api-desc">
+    SISTEMA DE DETECCIÓN AUTOMÁTICA<br>
+    CON VISIÓN ARTIFICIAL<br><br>
+    Ingresa tu API Key de Anthropic<br>para activar el análisis con IA
+  </div>
+  <div class="api-input-wrap">
+    <input class="api-input" id="apiKeyInput" type="password"
+      placeholder="sk-ant-api03-..." autocomplete="off" spellcheck="false">
+  </div>
+  <button class="api-btn" onclick="saveApiKey()"><span>[ ACTIVAR SISTEMA ]</span></button>
+  <div class="api-note">
+    La clave se guarda solo en tu navegador.<br>
+    Obtén una en <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a><br>
+    Se usa claude-haiku para análisis rápido.
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">PEATON<em>TRACK</em> <span style="color:var(--muted);font-size:0.65rem">AI·CAM</span></div>
+  <div class="header-right">
+    <div class="live-badge">
+      <div class="dot" id="statusDot"></div>
+      <span id="statusText">INACTIVO</span>
+    </div>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<!-- BODY -->
+<div class="app-body">
+
+  <!-- CAMERA -->
+  <div class="camera-section" id="camSection">
+    <div class="no-cam" id="noCam">
+      <div class="no-cam-icon">📷</div>
+      <div class="no-cam-text">PRESIONA INICIAR<br>PARA ACTIVAR CÁMARA</div>
+    </div>
+    <video id="videoEl" autoplay playsinline muted style="display:none"></video>
+    <canvas id="canvasOverlay"></canvas>
+    <div class="cam-corners"><span></span></div>
+    <div class="scan-line" id="scanLine" style="display:none"></div>
+
+    <div class="analyzing-overlay" id="analyzingOverlay">
+      <div class="analyzing-text">▶ ANALIZANDO FRAME...</div>
+    </div>
+
+    <!-- Controls -->
+    <div class="cam-controls">
+      <button class="ctrl-btn flip" onclick="flipCamera()" title="Voltear cámara">⟲</button>
+      <button class="ctrl-btn start" id="startBtn" onclick="toggleCamera()">▶ INICIAR</button>
+      <select class="interval-sel" id="intervalSel">
+        <option value="4000">4s</option>
+        <option value="6000" selected>6s</option>
+        <option value="10000">10s</option>
+        <option value="15000">15s</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-box s-total">
+        <div class="s-label">Total</div>
+        <div class="s-val" id="sTotal">0</div>
+        <div class="s-sub">peatones</div>
+      </div>
+      <div class="stat-box s-bag">
+        <div class="s-label">Mochila</div>
+        <div class="s-val" id="sBag">0</div>
+        <div class="s-sub" id="sBagPct">0%</div>
+      </div>
+      <div class="stat-box s-male">
+        <div class="s-label">Hombres</div>
+        <div class="s-val" id="sMale">0</div>
+        <div class="s-sub" id="sMalePct">0%</div>
+      </div>
+      <div class="stat-box s-female">
+        <div class="s-label">Mujeres</div>
+        <div class="s-val" id="sFemale">0</div>
+        <div class="s-sub" id="sFemalePct">0%</div>
+      </div>
+    </div>
+
+    <!-- Log -->
+    <div class="log-head">
+      <div class="log-title">// bitácora</div>
+      <div style="display:flex;gap:4px">
+        <button class="mini-btn" onclick="exportCSV()">↓CSV</button>
+        <button class="mini-btn" onclick="clearData()" style="color:var(--red)" onmouseover="this.style.borderColor='var(--red)'" onmouseout="this.style.borderColor='var(--border)'">✕</button>
+      </div>
+    </div>
+    <div class="log-scroll" id="logScroll">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">👁</div>
+        <div class="empty-txt">SIN REGISTROS<br>AÚN</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── STATE ───────────────────────────────────────────
+let apiKey = localStorage.getItem('pt_apikey') || '';
+let stream = null;
+let analysisTimer = null;
+let isAnalyzing = false;
+let facingMode = 'environment'; // back camera
+let records = JSON.parse(localStorage.getItem('pt_records') || '[]');
+let totalFromRecords = records.reduce((s,r) => s + (r.count||1), 0);
+
+// ─── INIT ─────────────────────────────────────────────
+if (apiKey) document.getElementById('apiScreen').style.display = 'none';
+
+setInterval(() => {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('es-MX', {hour12: false});
+}, 1000);
+
+renderStats();
+renderLog();
+
+// ─── API KEY ─────────────────────────────────────────
+function saveApiKey() {
+  const key = document.getElementById('apiKeyInput').value.trim();
+  if (!key.startsWith('sk-ant')) {
+    showToast('Clave inválida — debe comenzar con sk-ant');
+    return;
+  }
+  apiKey = key;
+  localStorage.setItem('pt_apikey', key);
+  document.getElementById('apiScreen').style.display = 'none';
+}
+
+document.getElementById('apiKeyInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') saveApiKey();
+});
+
+// ─── CAMERA ──────────────────────────────────────────
+async function toggleCamera() {
+  if (stream) {
+    stopCamera();
+  } else {
+    await startCamera();
+  }
+}
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    const video = document.getElementById('videoEl');
+    video.srcObject = stream;
+    video.style.display = 'block';
+    document.getElementById('noCam').style.display = 'none';
+    document.getElementById('scanLine').style.display = 'block';
+    document.getElementById('startBtn').textContent = '⏹ DETENER';
+    document.getElementById('startBtn').classList.add('active');
+    setStatus('green', 'EN VIVO');
+
+    // Resize canvas
+    video.addEventListener('loadedmetadata', resizeCanvas);
+    window.addEventListener('resize', resizeCanvas);
+
+    const interval = parseInt(document.getElementById('intervalSel').value);
+    analysisTimer = setInterval(analyzeFrame, interval);
+    setTimeout(analyzeFrame, 1500); // first analysis fast
+
+  } catch(e) {
+    showToast('Error al acceder a la cámara: ' + e.message);
+  }
+}
+
+function stopCamera() {
+  clearInterval(analysisTimer);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  const video = document.getElementById('videoEl');
+  video.srcObject = null;
+  video.style.display = 'none';
+  document.getElementById('noCam').style.display = 'flex';
+  document.getElementById('scanLine').style.display = 'none';
+  document.getElementById('startBtn').textContent = '▶ INICIAR';
+  document.getElementById('startBtn').classList.remove('active');
+  setStatus('', 'INACTIVO');
+  clearCanvas();
+}
+
+async function flipCamera() {
+  facingMode = facingMode === 'environment' ? 'user' : 'environment';
+  if (stream) {
+    stopCamera();
+    await startCamera();
+  }
+}
+
+function resizeCanvas() {
+  const video = document.getElementById('videoEl');
+  const canvas = document.getElementById('canvasOverlay');
+  canvas.width = video.clientWidth;
+  canvas.height = video.clientHeight;
+}
+
+function clearCanvas() {
+  const canvas = document.getElementById('canvasOverlay');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+// ─── ANALYSIS ────────────────────────────────────────
+async function analyzeFrame() {
+  if (isAnalyzing || !stream) return;
+  isAnalyzing = true;
+
+  const overlay = document.getElementById('analyzingOverlay');
+  overlay.classList.add('active');
+  setStatus('yellow', 'ANALIZANDO');
+
+  try {
+    // Capture frame
+    const video = document.getElementById('videoEl');
+    const tmpCanvas = document.createElement('canvas');
+    tmpCanvas.width = 640;
+    tmpCanvas.height = Math.round(640 * video.videoHeight / video.videoWidth) || 360;
+    const ctx = tmpCanvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, tmpCanvas.width, tmpCanvas.height);
+    const base64 = tmpCanvas.toDataURL('image/jpeg', 0.75).split(',')[1];
+
+    // Call Claude
+    const result = await callClaude(base64);
+    if (result && result.people && result.people.length > 0) {
+      processDetections(result);
+    }
+
+  } catch(e) {
+    showToast('Error de análisis: ' + (e.message || 'desconocido'));
+  }
+
+  overlay.classList.remove('active');
+  setStatus('green', 'EN VIVO');
+  isAnalyzing = false;
+}
+
+async function callClaude(base64Image) {
+  const prompt = `Analiza esta imagen de una cámara de calle.
+Detecta TODAS las personas visibles.
+Para cada persona devuelve un objeto JSON.
+
+Responde ÚNICAMENTE con JSON válido, sin texto adicional, sin backticks, sin markdown. Formato exacto:
+{
+  "people": [
+    {
+      "gender": "male" | "female" | "unknown",
+      "has_backpack": true | false,
+      "confidence": 0.0-1.0,
+      "position": "left" | "center" | "right",
+      "notes": "descripción breve opcional"
+    }
+  ],
+  "scene": "descripción breve de la escena"
+}
+
+Si no hay personas, devuelve: {"people": [], "scene": "sin personas visibles"}`;
+
+  const response = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 1000,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64Image } },
+          { type: 'text', text: prompt }
+        ]
+      }]
+    })
+  });
+
+  if (!response.ok) {
+    const err = await response.json();
+    throw new Error(err.error?.message || response.statusText);
+  }
+
+  const data = await response.json();
+  const text = data.content.find(b => b.type === 'text')?.text || '';
+  const clean = text.replace(/```json|```/g, '').trim();
+  return JSON.parse(clean);
+}
+
+// ─── PROCESS DETECTIONS ──────────────────────────────
+function processDetections(result) {
+  if (!result.people || result.people.length === 0) return;
+
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString('es-MX', { hour12: false });
+  const dateStr = now.toLocaleDateString('es-MX');
+
+  const males = result.people.filter(p => p.gender === 'male').length;
+  const females = result.people.filter(p => p.gender === 'female').length;
+  const unknowns = result.people.filter(p => p.gender === 'unknown').length;
+  const bags = result.people.filter(p => p.has_backpack).length;
+
+  const record = {
+    id: Date.now(),
+    time: timeStr,
+    date: dateStr,
+    count: result.people.length,
+    males, females, unknowns, bags,
+    scene: result.scene || '',
+    people: result.people
+  };
+
+  records.unshift(record);
+  if (records.length > 200) records.pop();
+  localStorage.setItem('pt_records', JSON.stringify(records));
+
+  // Draw overlay boxes
+  drawDetections(result.people);
+  renderStats();
+  renderLog();
+}
+
+// ─── DRAW BOXES ───────────────────────────────────────
+function drawDetections(people) {
+  const canvas = document.getElementById('canvasOverlay');
+  resizeCanvas();
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const slotW = w / Math.max(people.length, 1);
+
+  people.forEach((p, i) => {
+    const color = p.gender === 'male' ? '#4fc3f7' : p.gender === 'female' ? '#ff6ec7' : '#aaaaaa';
+    const posMap = { left: 0.15, center: 0.5, right: 0.85 };
+    const cx = (posMap[p.position] || 0.5) * w;
+    const bw = Math.min(slotW * 0.7, 120);
+    const bh = bw * 1.8;
+    const bx = cx - bw / 2;
+    const by = h * 0.15;
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = 0.85;
+    ctx.strokeRect(bx, by, bw, Math.min(bh, h * 0.7));
+
+    // Label
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillRect(bx, by - 20, bw, 20);
+    ctx.fillStyle = color;
+    ctx.font = `bold 11px 'Share Tech Mono'`;
+    ctx.fillText(
+      (p.gender === 'male' ? '♂' : p.gender === 'female' ? '♀' : '?') +
+      (p.has_backpack ? ' 🎒' : '') +
+      ' ' + Math.round(p.confidence * 100) + '%',
+      bx + 4, by - 6
+    );
+
+    ctx.globalAlpha = 1;
+  });
+
+  // Fade out after 5s
+  setTimeout(() => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }, 5000);
+}
+
+// ─── STATS ────────────────────────────────────────────
+function renderStats() {
+  const total = records.reduce((s, r) => s + r.count, 0);
+  const males = records.reduce((s, r) => s + r.males, 0);
+  const females = records.reduce((s, r) => s + r.females, 0);
+  const bags = records.reduce((s, r) => s + r.bags, 0);
+
+  document.getElementById('sTotal').textContent = total;
+  document.getElementById('sMale').textContent = males;
+  document.getElementById('sFemale').textContent = females;
+  document.getElementById('sBag').textContent = bags;
+  document.getElementById('sMalePct').textContent = total ? Math.round(males/total*100)+'%' : '0%';
+  document.getElementById('sFemalePct').textContent = total ? Math.round(females/total*100)+'%' : '0%';
+  document.getElementById('sBagPct').textContent = total ? Math.round(bags/total*100)+'%' : '0%';
+}
+
+// ─── LOG ──────────────────────────────────────────────
+function renderLog() {
+  const scroll = document.getElementById('logScroll');
+  const empty = document.getElementById('emptyState');
+
+  if (records.length === 0) {
+    empty.style.display = 'flex';
+    // Remove all except empty
+    [...scroll.children].forEach(c => { if (c !== empty) c.remove(); });
+    return;
+  }
+
+  empty.style.display = 'none';
+
+  // Only re-render top (newest)
+  const existing = scroll.querySelectorAll('.log-entry').length;
+  if (existing >= records.length) return;
+
+  const newRecords = records.slice(0, records.length - existing);
+  const fragment = document.createDocumentFragment();
+
+  newRecords.reverse().forEach(r => {
+    const div = document.createElement('div');
+    const dominant = r.males >= r.females ? 'male' : 'female';
+    div.className = `log-entry ${dominant}`;
+    div.innerHTML = `
+      <div class="log-time">${r.time} · ${r.date}</div>
+      <div class="log-tags">
+        <span class="tag count">${r.count} pers.</span>
+        ${r.males ? `<span class="tag male">♂${r.males}</span>` : ''}
+        ${r.females ? `<span class="tag female">♀${r.females}</span>` : ''}
+        ${r.bags ? `<span class="tag bag">🎒${r.bags}</span>` : ''}
+      </div>
+      ${r.scene ? `<div class="log-note">${esc(r.scene)}</div>` : ''}
+    `;
+    fragment.prepend(div);
+  });
+
+  scroll.insertBefore(fragment, scroll.firstChild);
+}
+
+// ─── UTILS ────────────────────────────────────────────
+function setStatus(type, text) {
+  const dot = document.getElementById('statusDot');
+  const label = document.getElementById('statusText');
+  dot.className = 'dot ' + type;
+  label.textContent = text;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+function clearData() {
+  if (!confirm('¿Borrar todos los registros?')) return;
+  records = [];
+  localStorage.removeItem('pt_records');
+  document.getElementById('logScroll').querySelectorAll('.log-entry').forEach(e => e.remove());
+  renderStats();
+  renderLog();
+}
+
+function exportCSV() {
+  if (!records.length) return showToast('No hay datos para exportar.');
+  const header = 'Fecha,Hora,Total,Hombres,Mujeres,Con_Mochila,Escena';
+  const rows = [...records].reverse().map(r =>
+    `"${r.date}","${r.time}",${r.count},${r.males},${r.females},${r.bags},"${(r.scene||'').replace(/"/g,"'")}"`
+  );
+  const csv = [header, ...rows].join('\n');
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(new Blob([csv], {type:'text/csv'})),
+    download: `peatontrack_${new Date().toISOString().slice(0,10)}.csv`
+  });
+  a.click();
+}
+
+function esc(s) {
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>
